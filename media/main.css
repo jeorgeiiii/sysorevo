@@ -1,0 +1,389 @@
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  padding: 0 8px;
+  box-sizing: border-box;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+}
+
+#top {
+  padding-top: 8px;
+}
+
+#modelPick {
+  width: 100%;
+  padding: 3px 4px;
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border, transparent);
+  font-family: inherit;
+  font-size: inherit;
+}
+
+#costs {
+  padding-bottom: 6px;
+  font-size: 0.85em;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+#costs:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.msg .by {
+  margin-top: 4px;
+  font-size: 0.8em;
+  opacity: 0.55;
+  text-align: right;
+}
+
+#status {
+  padding: 4px 0 6px;
+  font-size: 0.85em;
+  opacity: 0.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#messages {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.msg {
+  position: relative;
+  margin: 8px 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  line-height: 1.45;
+}
+
+/* Everything in the panel can be selected and copied with Ctrl+C. */
+body {
+  user-select: text;
+}
+
+/* Each message's Copy button: top right, shown when the pointer is over the message. */
+.msg > button.copy {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 1px 6px;
+  font-size: 0.8em;
+  opacity: 0.45; /* always findable; full strength when the pointer is over the message */
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--vscode-button-secondaryBackground, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-button-border, var(--vscode-panel-border, #8884));
+}
+
+.msg:hover > button.copy,
+.msg > button.copy:focus,
+.msg.error > button.copy {
+  opacity: 1;
+}
+
+/* Room for the Copy button, so it never covers the first words. */
+.msg > div:first-child {
+  padding-right: 44px;
+}
+
+.msg.error > div:first-child {
+  padding-right: 72px;
+}
+
+.msg .text {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.msg.user {
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+}
+
+.msg.pending {
+  opacity: 0.6;
+}
+
+.msg.error {
+  color: var(--vscode-errorForeground);
+  border: 1px solid var(--vscode-inputValidation-errorBorder, currentColor);
+}
+
+.msg.switch {
+  margin: 4px 0;
+  padding: 2px 8px;
+  font-size: 0.85em;
+  font-style: italic;
+  opacity: 0.8;
+  border-left: 2px solid var(--vscode-editorWarning-foreground, orange);
+}
+
+.code {
+  margin: 6px 0;
+  border: 1px solid var(--vscode-panel-border, #8884);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.code .bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 6px;
+  font-size: 0.85em;
+  background: var(--vscode-editorGroupHeader-tabsBackground);
+}
+
+.code pre {
+  margin: 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+  background: var(--vscode-textCodeBlock-background);
+}
+
+#form {
+  padding: 8px 0;
+}
+
+#input {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  padding: 4px 6px;
+}
+
+#input:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap; /* two checkboxes and the button: wrap in a narrow sidebar */
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.row label {
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+button {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: none;
+  padding: 4px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.code .bar button {
+  padding: 1px 6px;
+}
+
+.msg.suggest {
+  border-left: 2px solid var(--vscode-editorInfo-foreground, #3794ff);
+  background: var(--vscode-textBlockQuote-background, transparent);
+}
+
+.msg.suggest button {
+  margin-top: 6px;
+  padding: 3px 10px;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.msg.suggest button:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.msg.suggest button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Secondary buttons (Auto fix, Diff, Undo all). */
+button.secondary,
+.msg.edits button {
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--vscode-button-secondaryBackground, transparent);
+  border: 1px solid var(--vscode-button-border, transparent);
+  font-family: inherit;
+}
+
+button.secondary:hover:not(:disabled),
+.msg.edits button:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground));
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Auto edit: the list of files the AI changed. */
+.msg.edits {
+  border-left: 2px solid var(--vscode-testing-iconPassed, #73c991);
+  background: var(--vscode-textBlockQuote-background, transparent);
+}
+
+.msg.edits.undone {
+  opacity: 0.6;
+  border-left-color: var(--vscode-disabledForeground, #888);
+}
+
+.ehead {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.efile {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.ename {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--vscode-editor-font-family);
+}
+
+.estats {
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.eadd {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #73c991);
+}
+
+.edel {
+  color: var(--vscode-gitDecoration-deletedResourceForeground, #f14c4c);
+}
+
+.efile button {
+  padding: 1px 8px;
+}
+
+.efail {
+  font-size: 0.9em;
+  color: var(--vscode-editorWarning-foreground, orange);
+  padding: 2px 0;
+}
+
+.eundo {
+  margin-top: 6px;
+  padding: 3px 10px;
+}
+
+/* Edit with AI's question, shown above the input box while it waits for an answer. */
+.editask {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+  padding: 4px 8px;
+  font-size: 0.9em;
+  border-left: 2px solid var(--vscode-editorInfo-foreground, #3794ff);
+  background: var(--vscode-textBlockQuote-background, transparent);
+}
+
+.editask div {
+  flex: 1;
+}
+
+.editask button {
+  padding: 2px 8px;
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--vscode-button-secondaryBackground, transparent);
+  border: 1px solid var(--vscode-button-border, transparent);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.editask[hidden] {
+  display: none;
+}
+
+/* The "@" file list, above the input box. */
+.mentions {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 4px;
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-focusBorder));
+  background: var(--vscode-editorWidget-background, var(--vscode-input-background));
+}
+
+.mentions[hidden] {
+  display: none;
+}
+
+.mentions .mhead {
+  padding: 3px 8px;
+  font-size: 0.8em;
+  opacity: 0.7;
+}
+
+.mentions .mention {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 3px 8px;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.mentions .mention:hover,
+.mentions .mention.active {
+  color: var(--vscode-list-activeSelectionForeground, inherit);
+  background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+}
+
+.mentions .mname {
+  white-space: nowrap;
+}
+
+.mentions .mdir {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.85em;
+  opacity: 0.65;
+}

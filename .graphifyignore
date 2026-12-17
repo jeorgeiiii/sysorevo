@@ -1,0 +1,6 @@
+﻿node_modules/
+out/
+.test-profile/
+.vscode-test/
+*.log
+package-lock.json

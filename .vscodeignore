@@ -1,0 +1,19 @@
+src/**
+scripts/**
+out/test/**
+out/itest/**
+.test-profile/**
+.vscode-test/**
+**/*.map
+.vscode/**
+tsconfig.json
+.gitignore
+graphify-out/**
+.graphifyignore
+*.log
+*.vsix
+TESTING.md
+# The extension is bundled into out/extension.js by vscode:prepublish.
+node_modules/**
+out/**
+!out/extension.js

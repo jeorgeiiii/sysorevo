@@ -1,0 +1,399 @@
+{
+  "name": "ai-coder",
+  "displayName": "AI Coder",
+  "description": "Chat with open or closed LLMs (Claude, GPT, DeepSeek, Qwen, Nemotron, Phi, Ollama...) and switch automatically when one hits its limit.",
+  "version": "0.7.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Chat"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aiCoder",
+          "title": "AI Coder",
+          "icon": "media/icon.svg"
+        }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "aiCoderRight",
+          "title": "AI Coder",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "aiCoder": [
+        {
+          "type": "webview",
+          "id": "aiCoder.chat",
+          "name": "Chat",
+          "initialSize": 2
+        },
+        {
+          "type": "webview",
+          "id": "aiCoder.models",
+          "name": "Models",
+          "initialSize": 1
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aiCoder.setupModels",
+        "title": "AI Coder: Set Up Models (opens the Models panel)",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "aiCoder.addModel",
+        "title": "AI Coder: Add Model"
+      },
+      {
+        "command": "aiCoder.editModels",
+        "title": "AI Coder: Edit Model Order"
+      },
+      {
+        "command": "aiCoder.pasteKey",
+        "title": "AI Coder: Paste API Key (any provider)"
+      },
+      {
+        "command": "aiCoder.setApiKey",
+        "title": "AI Coder: Set API Key"
+      },
+      {
+        "command": "aiCoder.openKeyPage",
+        "title": "AI Coder: Open Key Page"
+      },
+      {
+        "command": "aiCoder.clearApiKey",
+        "title": "AI Coder: Remove API Key"
+      },
+      {
+        "command": "aiCoder.newChat",
+        "title": "AI Coder: New Chat",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "aiCoder.copyChat",
+        "title": "AI Coder: Copy Chat (whole conversation as Markdown)",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "aiCoder.moveSide",
+        "title": "AI Coder: Move to Other Side (left ↔ right)",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "aiCoder.explain",
+        "title": "AI Coder: Explain Code",
+        "shortTitle": "Explain"
+      },
+      {
+        "command": "aiCoder.fix",
+        "title": "AI Coder: Fix Code",
+        "shortTitle": "Fix"
+      },
+      {
+        "command": "aiCoder.improve",
+        "title": "AI Coder: Improve Code",
+        "shortTitle": "Improve"
+      },
+      {
+        "command": "aiCoder.edit",
+        "title": "AI Coder: Edit with AI…",
+        "shortTitle": "Edit with AI…"
+      },
+      {
+        "command": "aiCoder.applyProposal",
+        "title": "AI Coder: Apply Change",
+        "icon": "$(check)"
+      },
+      {
+        "command": "aiCoder.rejectProposal",
+        "title": "AI Coder: Reject Change",
+        "icon": "$(close)"
+      },
+      {
+        "command": "aiCoder.toggleAutoEdit",
+        "title": "AI Coder: Turn Auto Edit On/Off"
+      },
+      {
+        "command": "aiCoder.autoFix",
+        "title": "AI Coder: Auto Fix Problems"
+      },
+      {
+        "command": "aiCoder.undoAutoEdit",
+        "title": "AI Coder: Undo Last Auto Edit"
+      },
+      {
+        "command": "aiCoder.showCosts",
+        "title": "AI Coder: Show Costs"
+      },
+      {
+        "command": "aiCoder.setPrice",
+        "title": "AI Coder: Set Model Price"
+      },
+      {
+        "command": "aiCoder.checkModels",
+        "title": "AI Coder: Check Models (quick test with your saved keys)"
+      },
+      {
+        "command": "aiCoder.fixKey",
+        "title": "AI Coder: Move Key to Its Provider"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "aiCoder.editorMenu",
+        "label": "AI Coder"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "aiCoder.edit",
+        "key": "ctrl+alt+e",
+        "mac": "cmd+alt+e",
+        "when": "editorTextFocus && !isInDiffEditor"
+      },
+      {
+        "command": "aiCoder.applyProposal",
+        "key": "ctrl+alt+enter",
+        "mac": "cmd+alt+enter",
+        "when": "isInDiffEditor && resourceScheme == aicoder-proposal"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "submenu": "aiCoder.editorMenu",
+          "group": "1_aiCoder",
+          "when": "editorTextFocus && !isInDiffEditor"
+        }
+      ],
+      "aiCoder.editorMenu": [
+        {
+          "command": "aiCoder.explain",
+          "group": "1@1",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "aiCoder.fix",
+          "group": "1@2"
+        },
+        {
+          "command": "aiCoder.improve",
+          "group": "1@3"
+        },
+        {
+          "command": "aiCoder.edit",
+          "group": "1@4"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "aiCoder.applyProposal",
+          "group": "navigation@1",
+          "when": "resourceScheme == aicoder-proposal"
+        },
+        {
+          "command": "aiCoder.rejectProposal",
+          "group": "navigation@2",
+          "when": "resourceScheme == aicoder-proposal"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "aiCoder.applyProposal",
+          "when": "resourceScheme == aicoder-proposal"
+        },
+        {
+          "command": "aiCoder.rejectProposal",
+          "when": "resourceScheme == aicoder-proposal"
+        },
+        {
+          "command": "aiCoder.fixKey",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "aiCoder.newChat",
+          "when": "view == aiCoder.chat",
+          "group": "navigation"
+        },
+        {
+          "command": "aiCoder.copyChat",
+          "when": "view == aiCoder.chat",
+          "group": "navigation@8"
+        },
+        {
+          "command": "aiCoder.moveSide",
+          "when": "view == aiCoder.chat",
+          "group": "navigation@9"
+        },
+        {
+          "command": "aiCoder.setupModels",
+          "when": "view == aiCoder.chat",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AI Coder",
+      "properties": {
+        "aiCoder.autoSwitch": {
+          "type": "boolean",
+          "default": true,
+          "order": 0,
+          "markdownDescription": "**Auto switch.** When a model hits its limit (chat too long, rate or token limit, out of credit, key missing, offline), move on to the next model in `#aiCoder.models#`. Off: only the model chosen in the chat panel is used."
+        },
+        "aiCoder.models": {
+          "type": "array",
+          "order": 1,
+          "default": [],
+          "markdownDescription": "**Your model order.** The first is your main model; the rest are backups, tried top to bottom. Easiest to fill with the command **AI Coder: Set Up Models**. API keys are stored separately (**AI Coder: Set API Key**).",
+          "items": {
+            "type": "object",
+            "required": [
+              "provider",
+              "model"
+            ],
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "openrouter",
+                  "anthropic",
+                  "openai",
+                  "nvidia",
+                  "deepseek",
+                  "google",
+                  "mistral",
+                  "moonshot",
+                  "zai",
+                  "qwen",
+                  "xai",
+                  "groq",
+                  "cerebras",
+                  "ollama",
+                  "lmstudio",
+                  "custom"
+                ],
+                "enumDescriptions": [
+                  "OpenRouter: one key for most models",
+                  "Anthropic: Claude (API key, not a Pro plan)",
+                  "OpenAI: GPT",
+                  "NVIDIA: Nemotron, Phi and more",
+                  "DeepSeek",
+                  "Google: Gemini, Gemma",
+                  "Mistral",
+                  "Moonshot: Kimi",
+                  "Z.ai: GLM",
+                  "Alibaba Cloud: Qwen",
+                  "xAI: Grok",
+                  "Groq: very fast open models",
+                  "Cerebras: very fast open models",
+                  "Ollama on this PC",
+                  "LM Studio on this PC",
+                  "Any other OpenAI-compatible API (set baseUrl)"
+                ]
+              },
+              "model": {
+                "type": "string",
+                "description": "Model name exactly as the provider spells it."
+              },
+              "baseUrl": {
+                "type": "string",
+                "description": "API address. Needed for \"custom\"; optional otherwise."
+              },
+              "contextTokens": {
+                "type": "number",
+                "description": "Context window in tokens. Optional: read automatically where the provider publishes it."
+              },
+              "price": {
+                "type": "object",
+                "description": "Your own price in US$ per 1 million tokens. Optional: built in for Claude, read from OpenRouter, free for Ollama/LM Studio.",
+                "required": [
+                  "input",
+                  "output"
+                ],
+                "properties": {
+                  "input": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "US$ per 1M input tokens"
+                  },
+                  "output": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "US$ per 1M output tokens"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "aiCoder.browser": {
+          "type": "string",
+          "enum": [
+            "default",
+            "chrome"
+          ],
+          "enumDescriptions": [
+            "Your computer's default browser",
+            "Google Chrome (falls back to the default browser if Chrome isn't installed)"
+          ],
+          "default": "default",
+          "order": 2,
+          "markdownDescription": "Browser for opening API key pages (the ↗ button when entering a key, and **AI Coder: Open Key Page**)."
+        },
+        "aiCoder.systemPrompt": {
+          "type": "string",
+          "default": "You are a helpful coding assistant inside VS Code. Be concise. Put code in fenced markdown code blocks with the language name.",
+          "description": "Instructions sent to the model at the start of every chat."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "mock": "node scripts/mock-llm.js",
+    "test": "tsc -p ./ && node --test \"out/test/**/*.test.js\"",
+    "itest": "tsc -p ./ && node out/itest/runTest.js",
+    "live": "tsc -p ./ && node scripts/live-check.js",
+    "vscode:prepublish": "tsc -p ./ && esbuild src/extension.ts --bundle --platform=node --target=node20 --format=cjs --external:vscode --minify --outfile=out/extension.js",
+    "package": "vsce package --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0"
+  },
+  "keywords": [
+    "ai",
+    "llm",
+    "chat",
+    "claude",
+    "openrouter",
+    "ollama",
+    "code assistant"
+  ]
+}
