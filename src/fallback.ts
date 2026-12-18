@@ -38,9 +38,16 @@ export function estimateTokens(messages: ChatMessage[]): number {
   return Math.ceil(chars / 3.5) + messages.length * 4;
 }
 
+/** Put after the first answer when messages after it were left out, so the model knows there is a gap. */
+export const GAP_NOTE = '[Some later messages of this chat were left out here to fit the model. The task above still stands.]';
+
 /**
- * Fits a chat into `limit` tokens (with room for the reply) by leaving out the oldest
- * question-and-answer pairs of the history. The system message and the new message always stay.
+ * Fits a chat into `limit` tokens (with room for the reply) by leaving out question-and-answer
+ * pairs of the history. The system message and the new message always stay.
+ *
+ * What is kept, most important first: the newest exchange (the new message usually refers to it),
+ * then the first exchange (it usually says what the task is), then the ones in between, newest first.
+ * So the middle goes first, oldest first; then the first exchange; then the newest.
  * `dropped` is the number of history messages left out (0 if it already fitted, or if no limit is known).
  */
 export function fitHistory(
@@ -49,11 +56,26 @@ export function fitHistory(
   sent: ChatMessage,
   limit: number | undefined,
 ): { messages: ChatMessage[]; dropped: number } {
-  let kept = history;
-  const build = () => [...system, ...kept, sent];
+  // The history grows in question-and-answer pairs; a stray odd message at the end stays with the newest.
+  const pairs = Math.floor(history.length / 2);
+  let first = pairs >= 1 ? history.slice(0, 2) : [];
+  let middle = pairs >= 3 ? history.slice(2, (pairs - 1) * 2) : [];
+  let last = pairs >= 2 ? history.slice((pairs - 1) * 2) : history.slice(pairs * 2);
+  const all = { middle: middle.length, last: last.length };
+  const build = () => {
+    // The first exchange stays but something after it went: say so, so the model doesn't think the chat is complete.
+    const gap = first.length > 0 && (middle.length < all.middle || last.length < all.last);
+    const head = gap ? [first[0], { ...first[1], content: `${first[1].content}\n\n${GAP_NOTE}` }] : first;
+    return [...system, ...head, ...middle, ...last, sent];
+  };
   if (!limit) return { messages: build(), dropped: 0 };
-  while (kept.length && estimateTokens(build()) + REPLY_RESERVE > limit) kept = kept.slice(2);
-  return { messages: build(), dropped: history.length - kept.length };
+  while (estimateTokens(build()) + REPLY_RESERVE > limit) {
+    if (middle.length) middle = middle.slice(2);
+    else if (first.length) first = [];
+    else if (last.length) last = [];
+    else break;
+  }
+  return { messages: build(), dropped: history.length - first.length - middle.length - last.length };
 }
 
 /** Decides whether an error means "try another model". */

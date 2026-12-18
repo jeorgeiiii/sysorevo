@@ -2,7 +2,7 @@
   "name": "ai-coder",
   "displayName": "AI Coder",
   "description": "Chat with open or closed LLMs (Claude, GPT, DeepSeek, Qwen, Nemotron, Phi, Ollama...) and switch automatically when one hits its limit.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -257,6 +257,12 @@
           "default": true,
           "order": 0,
           "markdownDescription": "**Auto switch.** When a model hits its limit (chat too long, rate or token limit, out of credit, key missing, offline), move on to the next model in `#aiCoder.models#`. Off: only the model chosen in the chat panel is used."
+        },
+        "aiCoder.ollamaMaxContext": {
+          "type": "number",
+          "default": 32768,
+          "minimum": 2048,
+          "markdownDescription": "**Ollama: largest context window** (tokens). AI Coder asks Ollama for a window big enough for the whole chat (8K, 16K, 32K…), up to this and the model's own maximum, so the start of the chat (your task) is never cut off. Bigger windows use more GPU memory: on a 6 GB GPU keep 16384–32768."
         },
         "aiCoder.models": {
           "type": "array",

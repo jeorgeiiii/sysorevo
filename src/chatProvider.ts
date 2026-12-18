@@ -2,7 +2,8 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { ChatMessage, fetchModelList, LlmError, streamChat } from './llm';
 import { streamClaude } from './anthropic';
-import { chatWithFallback, fitHistory } from './fallback';
+import { chatWithFallback, estimateTokens, fitHistory } from './fallback';
+import { contextSize, ollamaModelMax, streamOllamaChat } from './ollama';
 import { AUTO_EDIT_PROMPT, AUTO_EDIT_REMINDER, parseFileEdits } from './autoEdit';
 import { ChangeSet, FileChanger } from './autoApply';
 import { Ask, CheckResult, checkModel } from './liveCheck';
@@ -233,6 +234,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           out[m.id] = m.contextTokens;
           return;
         }
+        if (m.provider === 'ollama') {
+          // Ollama's /v1 list has no context sizes: the limit is the window AI Coder asks for (see callModel).
+          out[m.id] = Math.min((await ollamaModelMax(m.baseUrl, m.model)) ?? this.ollamaCap(), this.ollamaCap());
+          return;
+        }
         if (m.kind !== 'openai') return;
         const n = (await this.info(m)).limits[m.model];
         if (n) out[m.id] = n;
@@ -452,6 +458,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
    */
   private async send(text: string, includeSelection: boolean, includeProject = false, autoEdit = false): Promise<ChangeSet | undefined> {
     if (this.abort) return; // a reply is already streaming
+    const t0 = Date.now(); // for the Performance panel
     // The model has to see the files to quote their code exactly: the @ files if you named
     // some (sending the whole project as well would only use up a small model's room), else the project.
     if (autoEdit) includeProject = parseMentions(text).length === 0;
@@ -495,13 +502,18 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     const fitted = fitHistory(system ? [{ role: 'system', content: system }] : [], this.history, sentMsg, biggest);
     const messages: ChatMessage[] = fitted.messages;
 
+    const sentTokens = estimateTokens(messages);
+    this.perf(
+      `Message: context ready in ${Date.now() - t0} ms · about ${sentTokens.toLocaleString()} tokens to send` +
+        (project ? ' (with project)' : '') + (fitted.dropped ? ` · ${fitted.dropped / 2} exchange(s) left out` : ''),
+    );
     this.post({ type: 'user', text: shown });
     if (mentions.note) this.post({ type: 'switch', text: mentions.note });
     if (project) this.post({ type: 'switch', text: project.note });
     if (fitted.dropped) {
       this.post({
         type: 'switch',
-        text: `Left out the ${fitted.dropped / 2} oldest question(s) and answer(s) of this chat, so it fits the model (about ${formatTokens(biggest!)} tokens). New Chat starts fresh.`,
+        text: `Left out ${fitted.dropped / 2} earlier question(s) and answer(s) of this chat, so it fits the model (about ${formatTokens(biggest!)} tokens). Your first message and the latest exchange are kept. New Chat starts fresh.`,
       });
     }
     if (autoEdit) {
@@ -528,6 +540,17 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     let changes: ChangeSet | undefined;
     /** What Auto edit did, added to the history so follow-ups know. */
     let editNote = '';
+    const tAsk = Date.now();
+    let firstAt: number | undefined; // when the first word arrived
+    // Words go to the panel in batches every 50 ms, not one message per word.
+    let unsent = '';
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      if (flushTimer) clearTimeout(flushTimer);
+      flushTimer = undefined;
+      if (unsent) this.post({ type: 'token', text: unsent });
+      unsent = '';
+    };
     try {
       const used = await chatWithFallback({
         chain: chain.map((m) => m.id),
@@ -540,14 +563,28 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           usage = await this.callModel(current, messages, abort.signal, onToken);
         },
         onToken: (t) => {
+          firstAt ??= Date.now();
           reply += t;
-          this.post({ type: 'token', text: t });
+          unsent += t;
+          flushTimer ??= setTimeout(flush, 50);
         },
         onSwitch: (from, to, reason) => {
           this.post({ type: 'switch', text: `Switched from ${label(from)} to ${label(to)}: ${reason}.` });
           this.postStatus(label(to));
         },
       });
+      flush();
+      {
+        const tEnd = Date.now();
+        const out = usage?.output ?? Math.ceil(reply.length / 3.5);
+        const writing = firstAt ? (tEnd - firstAt) / 1000 : 0;
+        this.perf(
+          `${label(used)}: first word after ${firstAt ? ((firstAt - tAsk) / 1000).toFixed(1) : '?'} s · ` +
+            `${out.toLocaleString()} tokens in ${((tEnd - tAsk) / 1000).toFixed(1)} s` +
+            (writing > 0.2 ? ` · ${(out / writing).toFixed(1)} tokens/s` : '') +
+            (usage ? ` · read ${usage.input.toLocaleString()} prompt tokens` : ''),
+        );
+      }
       const { line } = await this.record(byId.get(used)!, usage, messages, reply, true);
       this.post({ type: 'answeredBy', text: `${label(used)} · ${line}` });
       this.postStatus(label(used));
@@ -557,6 +594,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         editNote = describeChanges(changes);
       }
     } catch (err: any) {
+      flush();
       // A reply stopped or cut off halfway was still paid for: count it (estimated).
       if (reply && current) {
         const { line } = await this.record(current, undefined, messages, reply, true);
@@ -565,6 +603,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       }
       if (!abort.signal.aborted) this.post({ type: 'error', message: friendlyError(err) });
     } finally {
+      flush();
       this.abort = undefined;
       // Keep the exchange (even a stopped, partial one) so follow-ups have context.
       if (reply) this.history.push(userMsg, { role: 'assistant', content: editNote ? `${reply}\n\n[${editNote}]` : reply });
@@ -742,7 +781,29 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     if (m.kind === 'anthropic') {
       return streamClaude({ apiKey: apiKey!, model: m.model, messages: withIdentity(messages, m), signal, onToken });
     }
+    if (m.provider === 'ollama') {
+      // Ollama's own API, with a context window that holds the whole chat (its default of ~4K
+      // tokens would cut the start of the prompt, where the task is, without any error).
+      const sent = withIdentity(messages, m);
+      const numCtx = contextSize(estimateTokens(sent), await ollamaModelMax(m.baseUrl, m.model), this.ollamaCap());
+      this.perf(`${m.label}: context window ${numCtx.toLocaleString()} tokens for about ${estimateTokens(sent).toLocaleString()} sent`);
+      return streamOllamaChat({ baseUrl: m.baseUrl, model: m.model, messages: sent, numCtx, signal, onToken });
+    }
     return streamChat({ baseUrl: m.baseUrl, apiKey, model: m.model, messages: withIdentity(messages, m), signal, onToken });
+  }
+
+  /** The largest context window to ask Ollama for (aiCoder.ollamaMaxContext). */
+  private ollamaCap(): number {
+    const n = vscode.workspace.getConfiguration('aiCoder').get<number>('ollamaMaxContext', 32768);
+    return Number.isFinite(n) && n >= 2048 ? n : 32768;
+  }
+
+  private perfChannel?: vscode.OutputChannel;
+
+  /** One line in the "AI Coder: Performance" output panel. */
+  private perf(line: string): void {
+    this.perfChannel ??= vscode.window.createOutputChannel('AI Coder: Performance');
+    this.perfChannel.appendLine(`[${new Date().toLocaleTimeString()}] ${line}`);
   }
 
   /** The selected code (or nothing) in the active editor, as a markdown block. */

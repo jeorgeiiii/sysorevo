@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- **Local models no longer forget the task.** Ollama's default window is about 4K tokens, and longer chats were cut from the start without any error: the instructions and your task were lost, and more was lost while the model wrote. Ollama models now go through Ollama's own API, with a window big enough for the whole chat plus the reply (8K, 16K, 32K…). It never goes over the model's maximum or the new setting **`aiCoder.ollamaMaxContext`** (default 32768).
+- **Long chats keep the task.** When a chat has to be shortened, your first message and the latest exchange are kept, and the messages in between go first. The model is told some messages were left out.
+- **Faster chat panel.** Replies are drawn at most once per screen frame, and words arrive in batches every 50 ms. Before, the whole reply was redrawn on every word, so long replies kept getting slower. The panel follows the reply only while you're at the bottom, so you can scroll up and read while it writes.
+- **AI Coder: Performance** output panel: for each message, how long collecting context took, tokens sent, the Ollama window, time to the first word and tokens per second.
+
 ## 0.7.0
 
 - **Every Ollama model is checked against your PC before you click.** Each row has a badge: 🟢 *Full speed* (fits your graphics card), 🟡 *Slow here* (part of it runs on the CPU) or 🔴 *Too big for this PC*. Hover a badge to see what the model needs. Downloaded models get the same badge under *Local models (categorized)*.

@@ -126,6 +126,23 @@
     messages.scrollTop = messages.scrollHeight;
   }
 
+  // While a reply streams, redraw it at most once per screen frame (not once per word: each
+  // redraw draws the whole reply, so per word a long reply got slower and slower).
+  let drawPending = false;
+  function scheduleDraw() {
+    if (drawPending) return;
+    drawPending = true;
+    requestAnimationFrame(drawNow);
+  }
+  function drawNow() {
+    drawPending = false;
+    if (!current) return;
+    // Follow the reply only if you are at the bottom: you can read further up while it streams.
+    const stick = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40;
+    render(current.el.body, current.text);
+    if (stick) scroll();
+  }
+
   // Auto edit: a card listing the files the AI changed, each with "Diff", plus "Undo all".
   const editCards = new Map(); // change set id → card element
   function addEdits(set) {
@@ -439,11 +456,11 @@
           current.text += m.text;
           current.el.classList.remove('pending');
           current.el.text = current.text;
-          render(current.el.body, current.text);
-          scroll();
+          scheduleDraw();
         }
         break;
       case 'done':
+        if (drawPending) drawNow(); // the last words, if a redraw is still waiting
         if (current && !current.text) current.el.remove();
         current = null;
         setBusy(false);
