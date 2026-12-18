@@ -217,6 +217,8 @@ export interface OllamaChatOptions {
   numCtx: number;
   signal?: AbortSignal;
   onToken: (text: string) => void;
+  /** Why the reply ended: "stop", or "length" when it hit the length limit. */
+  onFinish?: (reason: string) => void;
 }
 
 /** Streams a reply from /api/chat. Resolves with the token counts Ollama reports. */
@@ -250,6 +252,7 @@ export async function streamOllamaChat(o: OllamaChatOptions): Promise<Usage | un
     if (typeof text === 'string' && text) o.onToken(text);
     if (j?.done) {
       done = true;
+      o.onFinish?.(String(j.done_reason ?? 'stop'));
       if (typeof j.prompt_eval_count === 'number' && typeof j.eval_count === 'number') {
         usage = { input: j.prompt_eval_count, output: j.eval_count };
       }

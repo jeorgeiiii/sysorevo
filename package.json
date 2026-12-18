@@ -2,7 +2,7 @@
   "name": "ai-coder",
   "displayName": "AI Coder",
   "description": "Chat with open or closed LLMs (Claude, GPT, DeepSeek, Qwen, Nemotron, Phi, Ollama...) and switch automatically when one hits its limit.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -257,6 +257,17 @@
           "default": true,
           "order": 0,
           "markdownDescription": "**Auto switch.** When a model hits its limit (chat too long, rate or token limit, out of credit, key missing, offline), move on to the next model in `#aiCoder.models#`. Off: only the model chosen in the chat panel is used."
+        },
+        "aiCoder.idleTimeout": {
+          "type": "number",
+          "default": 90,
+          "minimum": 0,
+          "markdownDescription": "**Stuck replies: time limit** (seconds). When a cloud model sends nothing for this long, AI Coder stops waiting and moves on to the next model (or offers **Continue** if part of the reply arrived). `0` waits forever."
+        },
+        "aiCoder.showThinking": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "**Show thinking.** Reasoning models (DeepSeek V4, Grok reasoning, many on OpenRouter) think before they answer. Off: the chat shows *Thinking… 12 s*. On: it also shows what they think, folded above the reply."
         },
         "aiCoder.ollamaMaxContext": {
           "type": "number",

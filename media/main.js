@@ -134,6 +134,45 @@
     drawPending = true;
     requestAnimationFrame(drawNow);
   }
+  // Reasoning models: "Thinking… 12 s" above the reply until its first word, then "Thought for 12 s".
+  // With aiCoder.showThinking, the thinking text is folded under it.
+  function thinking(text) {
+    if (!current) return;
+    if (!current.think) {
+      const el = document.createElement('div');
+      el.className = 'thinking';
+      const label = document.createElement('div');
+      label.className = 'tlabel';
+      el.appendChild(label);
+      current.el.insertBefore(el, current.el.body);
+      const t = { el, label, start: Date.now(), ended: false, text: '' };
+      const tick = () => (label.textContent = `Thinking… ${Math.round((Date.now() - t.start) / 1000)} s`);
+      tick();
+      t.timer = setInterval(tick, 1000);
+      current.think = t;
+    }
+    const t = current.think;
+    if (text) {
+      if (!t.pre) {
+        const box = document.createElement('details');
+        const sum = document.createElement('summary');
+        sum.textContent = 'What it thought';
+        t.pre = document.createElement('pre');
+        box.append(sum, t.pre);
+        t.el.appendChild(box);
+      }
+      t.text += text;
+      t.pre.textContent = t.text;
+    }
+  }
+  function endThinking() {
+    const t = current && current.think;
+    if (!t || t.ended) return;
+    t.ended = true;
+    clearInterval(t.timer);
+    t.label.textContent = `Thought for ${Math.max(1, Math.round((Date.now() - t.start) / 1000))} s`;
+  }
+
   function drawNow() {
     drawPending = false;
     if (!current) return;
@@ -451,7 +490,11 @@
         current = { el: addMessage('assistant pending', '…'), text: '' };
         setBusy(true);
         break;
+      case 'thinking':
+        thinking(m.text);
+        break;
       case 'token':
+        endThinking();
         if (current) {
           current.text += m.text;
           current.el.classList.remove('pending');
@@ -461,6 +504,7 @@
         break;
       case 'done':
         if (drawPending) drawNow(); // the last words, if a redraw is still waiting
+        endThinking();
         if (current && !current.text) current.el.remove();
         current = null;
         setBusy(false);

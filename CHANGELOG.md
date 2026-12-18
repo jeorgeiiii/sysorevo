@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+Cloud models no longer get stuck or stop halfway without saying so.
+
+- **Stuck replies end.** When a cloud model sends nothing for 90 seconds, AI Coder stops waiting and moves on to the next model. If part of the reply already arrived, it offers **Continue**. Set the time with **`aiCoder.idleTimeout`** (seconds, `0` = wait forever). This works for Claude and every OpenAI-compatible provider.
+- **Thinking is shown.** Reasoning models (DeepSeek V4, Grok reasoning, many on OpenRouter) used to sit silent while they thought. The chat now shows *Thinking… 12 s*, then *Thought for 12 s*. Turn on **`aiCoder.showThinking`** to also see what they thought, folded above the reply.
+- **Cut-off replies are flagged.** When a reply stops at the model's length limit, the chat says so and offers **Continue**, which carries on exactly where it stopped.
+- **Rate limits: wait, then retry.** When a provider asks to wait (Retry-After, or "try again in 3s") for up to 20 seconds, AI Coder waits and retries the same model once before switching.
+- **"Chat too long": shorten, then retry.** When a provider says the chat is too long, AI Coder leaves out older messages (keeping your first and latest) and retries the same model before moving on.
+
 ## 0.8.0
 
 - **Local models no longer forget the task.** Ollama's default window is about 4K tokens, and longer chats were cut from the start without any error: the instructions and your task were lost, and more was lost while the model wrote. Ollama models now go through Ollama's own API, with a window big enough for the whole chat plus the reply (8K, 16K, 32K…). It never goes over the model's maximum or the new setting **`aiCoder.ollamaMaxContext`** (default 32768).

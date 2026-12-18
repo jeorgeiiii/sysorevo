@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { ChatMessage, fetchModelList, LlmError, streamChat } from './llm';
 import { streamClaude } from './anthropic';
-import { chatWithFallback, estimateTokens, fitHistory } from './fallback';
+import { chatWithFallback, classify, estimateTokens, fitHistory } from './fallback';
 import { contextSize, ollamaModelMax, streamOllamaChat } from './ollama';
 import { AUTO_EDIT_PROMPT, AUTO_EDIT_REMINDER, parseFileEdits } from './autoEdit';
 import { ChangeSet, FileChanger } from './autoApply';
@@ -46,7 +46,18 @@ type FromWebview =
   | { type: 'editCancel' }
   | { type: 'listFiles' }
   | { type: 'fixKey'; from: string }
+  /** "Continue" under a reply that was cut off. */
+  | { type: 'continue' }
   | { type: 'ready' };
+
+/** Sent by the Continue button: the cut-off reply is in the history, so the model can carry on. */
+const CONTINUE_TEXT = 'Continue exactly where your last reply stopped. Do not repeat what you already wrote.';
+
+/** Extra callbacks for one request (see callModel). */
+interface StreamHooks {
+  onThinking?: (text: string) => void;
+  onFinish?: (reason: string) => void;
+}
 
 export class ChatViewProvider implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
@@ -448,6 +459,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       case 'send':
         await this.send(m.text, m.includeSelection, !!m.includeProject, !!m.autoEdit);
         break;
+      case 'continue':
+        await this.send(CONTINUE_TEXT, false, false, this.autoEditOn());
+        break;
     }
   }
 
@@ -548,8 +562,26 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     const flush = () => {
       if (flushTimer) clearTimeout(flushTimer);
       flushTimer = undefined;
+      if (unsentThinking) this.post({ type: 'thinking', text: this.showThinking() ? unsentThinking : '' });
+      unsentThinking = '';
       if (unsent) this.post({ type: 'token', text: unsent });
       unsent = '';
+    };
+    // Reasoning models think before the first word: the panel shows "Thinking… 12 s" (and the text, if asked).
+    let unsentThinking = '';
+    let finishReason = '';
+    const hooks: StreamHooks = {
+      onThinking: (t) => {
+        unsentThinking += t;
+        flushTimer ??= setTimeout(flush, 50);
+      },
+      onFinish: (why) => (finishReason = why),
+    };
+    // When a model says the chat is too long: leave out more of the history and try it again.
+    const systemMsgs: ChatMessage[] = system ? [{ role: 'system', content: system }] : [];
+    const shorten = (now: ChatMessage[]) => {
+      const f = fitHistory(systemMsgs, this.history, sentMsg, Math.floor(estimateTokens(now) * 0.6));
+      return f.dropped ? f.messages : undefined;
     };
     try {
       const used = await chatWithFallback({
@@ -558,10 +590,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         tooSmall: this.tooSmall,
         messages,
         signal: abort.signal,
-        call: async (id, onToken) => {
+        call: async (id, onToken, msgs) => {
           current = byId.get(id)!;
-          usage = await this.callModel(current, messages, abort.signal, onToken);
+          finishReason = '';
+          usage = await this.callModel(current, msgs, abort.signal, onToken, undefined, hooks);
         },
+        shorten,
+        onRetry: (_model, text) => this.post({ type: 'switch', text }),
         onToken: (t) => {
           firstAt ??= Date.now();
           reply += t;
@@ -587,6 +622,14 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       }
       const { line } = await this.record(byId.get(used)!, usage, messages, reply, true);
       this.post({ type: 'answeredBy', text: `${label(used)} · ${line}` });
+      if (finishReason === 'length') {
+        this.post({
+          type: 'suggest',
+          text: `${label(used)} stopped because the reply hit its length limit, so it may be unfinished.`,
+          button: 'Continue',
+          action: { type: 'continue' },
+        });
+      }
       this.postStatus(label(used));
       // Auto edit: only a finished reply is applied (a stopped one may be missing changes).
       if (autoEdit) {
@@ -602,6 +645,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         this.postStatus();
       }
       if (!abort.signal.aborted) this.post({ type: 'error', message: friendlyError(err) });
+      if (reply && !abort.signal.aborted && classify(err) === 'busy') {
+        this.post({ type: 'suggest', text: 'The reply stopped partway.', button: 'Continue', action: { type: 'continue' } });
+      }
     } finally {
       flush();
       this.abort = undefined;
@@ -760,7 +806,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     onToken: (t: string) => void,
     /** For "Check models" only: a made-up key, to test that a bad key makes Auto switch move on. */
     keyOverride?: string,
+    /** Thinking text and why the reply ended. */
+    hooks: StreamHooks = {},
   ): Promise<Usage | undefined> {
+    const idleMs = this.idleMs();
     const apiKey = keyOverride ?? (await this.context.secrets.get(m.keyName));
     if (m.needsKey && !apiKey) {
       const p = getProvider(m.provider)!;
@@ -779,7 +828,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       );
     }
     if (m.kind === 'anthropic') {
-      return streamClaude({ apiKey: apiKey!, model: m.model, messages: withIdentity(messages, m), signal, onToken });
+      return streamClaude({ apiKey: apiKey!, model: m.model, messages: withIdentity(messages, m), signal, onToken, onFinish: hooks.onFinish, idleMs });
     }
     if (m.provider === 'ollama') {
       // Ollama's own API, with a context window that holds the whole chat (its default of ~4K
@@ -787,9 +836,20 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       const sent = withIdentity(messages, m);
       const numCtx = contextSize(estimateTokens(sent), await ollamaModelMax(m.baseUrl, m.model), this.ollamaCap());
       this.perf(`${m.label}: context window ${numCtx.toLocaleString()} tokens for about ${estimateTokens(sent).toLocaleString()} sent`);
-      return streamOllamaChat({ baseUrl: m.baseUrl, model: m.model, messages: sent, numCtx, signal, onToken });
+      return streamOllamaChat({ baseUrl: m.baseUrl, model: m.model, messages: sent, numCtx, signal, onToken, onFinish: hooks.onFinish });
     }
-    return streamChat({ baseUrl: m.baseUrl, apiKey, model: m.model, messages: withIdentity(messages, m), signal, onToken });
+    return streamChat({ baseUrl: m.baseUrl, apiKey, model: m.model, messages: withIdentity(messages, m), signal, onToken, ...hooks, idleMs });
+  }
+
+  /** aiCoder.idleTimeout in ms: give up on a cloud model that sends nothing for this long (0 = never). */
+  private idleMs(): number {
+    const s = vscode.workspace.getConfiguration('aiCoder').get<number>('idleTimeout', 90);
+    return Number.isFinite(s) && s >= 0 ? s * 1000 : 90_000;
+  }
+
+  /** aiCoder.showThinking: show reasoning models' thinking text, not just "Thinking…". */
+  private showThinking(): boolean {
+    return vscode.workspace.getConfiguration('aiCoder').get<boolean>('showThinking', false);
   }
 
   /** The largest context window to ask Ollama for (aiCoder.ollamaMaxContext). */

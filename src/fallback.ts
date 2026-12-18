@@ -111,10 +111,33 @@ export interface FallbackRequest {
   tooSmall: Set<string>;
   messages: ChatMessage[];
   signal?: AbortSignal;
-  /** Sends the request to one model, streaming its reply to onToken. */
-  call: (model: string, onToken: (t: string) => void) => Promise<unknown>;
+  /** Sends `messages` to one model, streaming its reply to onToken. */
+  call: (model: string, onToken: (t: string) => void, messages: ChatMessage[]) => Promise<unknown>;
   onToken: (t: string) => void;
   onSwitch: (from: string, to: string, reason: string) => void;
+  /**
+   * A shorter version of `messages` (older exchanges left out), or undefined if it can't get shorter.
+   * Used once per model when it says the chat is too long, before moving on to the next model.
+   */
+  shorten?: (messages: ChatMessage[]) => ChatMessage[] | undefined;
+  /** Told before waiting to retry a rate-limited model, and after shortening the chat. */
+  onRetry?: (model: string, text: string) => void;
+}
+
+/** Longest Retry-After worth waiting for; beyond it, move on to the next model. */
+export const MAX_RETRY_WAIT = 20_000;
+
+/** Waits `ms`, or until `signal` aborts. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const t = setTimeout(done, ms);
+    function done() {
+      clearTimeout(t);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }
+    signal?.addEventListener('abort', done, { once: true });
+  });
 }
 
 /** Tries each model in turn. Resolves with the model that answered. */
@@ -141,22 +164,52 @@ export async function chatWithFallback(r: FallbackRequest): Promise<string> {
 
     if (from) r.onSwitch(from, model, reason);
 
-    let streamed = false;
-    try {
-      await r.call(model, (t) => {
-        streamed = true;
-        r.onToken(t);
-      });
-      return model;
-    } catch (err: any) {
-      // Never switch after part of a reply is shown: the next model would repeat it.
-      if (r.signal?.aborted || streamed) throw err;
-      const kind = classify(err);
-      if (kind === 'other') throw err;
-      if (kind === 'context') r.tooSmall.add(model);
-      problems.push(`${model}: ${err?.message ?? err}`);
-      from = model;
-      reason = REASONS[kind];
+    // Each model gets one wait-and-retry for a rate limit, and one shortened retry for a too-long chat.
+    let messages = r.messages;
+    let waited = false;
+    let shortened = false;
+    for (;;) {
+      let streamed = false;
+      try {
+        await r.call(
+          model,
+          (t) => {
+            streamed = true;
+            r.onToken(t);
+          },
+          messages,
+        );
+        return model;
+      } catch (err: any) {
+        // Never switch or retry after part of a reply is shown: the next try would repeat it.
+        if (r.signal?.aborted || streamed) throw err;
+        const kind = classify(err);
+        if (kind === 'other') throw err;
+        if (kind === 'rate' && !waited) {
+          const wait = (err as LlmError)?.retryAfterMs;
+          if (wait !== undefined && wait <= MAX_RETRY_WAIT) {
+            waited = true;
+            r.onRetry?.(model, `${model} hit a rate limit: waiting ${Math.max(1, Math.round(wait / 1000))} s, then trying again.`);
+            await sleep(wait, r.signal);
+            if (r.signal?.aborted) throw err;
+            continue;
+          }
+        }
+        if (kind === 'context' && !shortened && r.shorten) {
+          const shorter = r.shorten(messages);
+          shortened = true;
+          if (shorter && estimateTokens(shorter) < estimateTokens(messages)) {
+            messages = shorter;
+            r.onRetry?.(model, `${model} said the chat is too long: left out older messages and tried again.`);
+            continue;
+          }
+        }
+        if (kind === 'context') r.tooSmall.add(model);
+        problems.push(`${model}: ${err?.message ?? err}`);
+        from = model;
+        reason = REASONS[kind];
+        break;
+      }
     }
   }
 
